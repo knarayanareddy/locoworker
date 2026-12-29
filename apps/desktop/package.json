@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "tsc -p tsconfig.json && electron .",
-    "build": "tsc -p tsconfig.json && electron-builder --mac --win --linux",
+    "build": "tsc -p tsconfig.json && electron-builder --publish never",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "main": "dist/main.js",

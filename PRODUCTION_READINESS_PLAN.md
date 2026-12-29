@@ -303,10 +303,10 @@ Resolved 2026-11-03 via `git ls-remote` (all lightweight tags → commit SHAs):
 |--------|---------|--------|
 | `actions/checkout` | `@v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
 | `oven-sh/setup-bun` | `@v2.2.0` | `0c5077e51419868618aeaa5fe8019c62421857d6` |
-| `actions/upload-artifact` | `@v4` (**floating** = v4.6.2) | `ea165f8d65b6e75b540449e92b4886f43607fa02` |
+| `actions/upload-artifact` | `@v4` → `v7.0.2` (pinned in `ci.yml`) | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 
-- [ ] Replace all three with `owner/repo@SHA # vX.Y.Z` comments; add a CI grep step that fails on any remaining `uses: .*@v[0-9]`.
-- [ ] Add `permissions: contents: read` at workflow level, `concurrency` group, and `timeout-minutes` on every job.
+- [x] Pin actions with `owner/repo@SHA # vX.Y.Z` comments (done in 2026-12 modernization pass, including `upload-artifact` v7.0.2).
+- [x] Add `permissions: contents: read` at workflow level, `concurrency` group, and `timeout-minutes` on every job.
 
 ### E2. Split the workflow into jobs
 
@@ -314,7 +314,7 @@ Resolved 2026-11-03 via `git ls-remote` (all lightweight tags → commit SHAs):
 - [ ] `build`: `bun run build:all` (`tsc -b` emitting every workspace `dist/`), `bun run --cwd apps/dashboard-frontend build` (`vite build`), plus a check that each expected `dist/` entry exists. Upload frontend + SBOM artifacts.
 - [ ] `integration`: start `GatewayServer` / `HermesServer` on an ephemeral port and exercise auth, rate limits, webhook strict HMAC, SSE cap, `/api/audit` cap and `/api/audit/export` cap over real HTTP (reuse `packages/openclaw/test/gateway.test.ts` patterns). No live provider.
 - [ ] `cli-smoke`: `--help`, `--version`, `--json` one-shot with a deterministic stub engine, `--bogus` → exit 2, `--resume` against a fixture transcript.
-- [ ] `eval-offline`: a `MockQueryEngine` implementing `QueryEngine`'s interface so `bun run eval --ci` runs **without API keys**; keep real-provider eval in a separate manual/scheduled workflow with secrets labelled "unverified" (D6).
+- [ ] `eval-offline` (planned; not yet implemented or wired into CI): a `MockQueryEngine` implementing `QueryEngine`'s interface so `bun run eval --ci` runs **without API keys**; keep real-provider eval in a separate manual/scheduled workflow with secrets labelled "unverified" (D6).
 
 ### E3. Actually package Electron 45 (G4) — expect this to fail first
 
@@ -334,7 +334,7 @@ Resolved 2026-11-03 via `git ls-remote` (all lightweight tags → commit SHAs):
 ### E5. Phase E acceptance
 
 - [ ] Every job green; `verify` is no longer the only job.
-- [ ] A CI run produces a real Electron 45 artifact and a real frontend `dist/`; `bun run eval --ci` passes offline.
+- [ ] A CI run produces a real Electron 45 artifact and a real frontend `dist/`; once the planned offline mock engine exists, `bun run eval --ci` passes offline (not run in CI yet).
 - [ ] Evidence recorded in `docs/STATUS.md` (run URL + artifact names), not just a badge.
 
 ---
@@ -428,7 +428,7 @@ bun run build:all
 bun run --cwd apps/dashboard-frontend build
 bun run --cwd apps/desktop build -- --linux --publish never
 bun run build:graph
-bun run eval --ci          # offline mock engine
+bun run eval --ci          # planned offline mock engine; not yet implemented or in CI
 bun run cowork --help
 bun run cowork --bogus     # expect exit 2
 git diff --check

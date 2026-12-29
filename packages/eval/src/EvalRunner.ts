@@ -18,6 +18,10 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 
+export function extractToolCallName(event: AgentEvent): string | null {
+  return event.type === "tool_call" ? event.name : null;
+}
+
 export class EvalRunner {
   private suite: EvalSuite;
 
@@ -133,15 +137,21 @@ export class EvalRunner {
     let outputTokens = 0;
 
     const timeout = evalCase.timeout ?? 120_000;
-    const timeoutPromise = new Promise<never>((_, rej) =>
-      setTimeout(() => rej(new Error("Eval case timed out")), timeout)
-    );
+    const controller = new AbortController();
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, rej) => {
+      timeoutHandle = setTimeout(() => {
+        controller.abort();
+        rej(new Error("Eval case timed out"));
+      }, timeout);
+    });
 
     const runPromise = (async () => {
       for await (const event of queryLoop(evalCase.prompt, {
         engine,
         systemPrompt: evalCase.systemPromptOverride ?? "You are a helpful AI assistant.",
         tools: DEFAULT_TOOLS,
+        abortSignal: controller.signal,
         policy: {
           permissionLevel: PermissionLevel.STANDARD,
           requestApproval: async () => false,
@@ -156,12 +166,19 @@ export class EvalRunner {
           inputTokens += event.usage?.inputTokens ?? 0;
           outputTokens += event.usage?.outputTokens ?? 0;
         }
-        if (event.type === "tool_call") toolsCalled.push((event as { toolName?: string }).toolName ?? "");
+        if (event.type === "tool_call") {
+          const toolName = extractToolCallName(event);
+          if (toolName) toolsCalled.push(toolName);
+        }
         if (event.type === "turn_start") turns++;
       }
     })();
 
-    await Promise.race([runPromise, timeoutPromise]);
+    try {
+      await Promise.race([runPromise, timeoutPromise]);
+    } finally {
+      if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+    }
 
     return {
       caseId: evalCase.id,

@@ -29,7 +29,7 @@ tree-sitter parsing, Tauri, Discord channel, TOTP-based gateway auth.
 ```bash
 bun install --ignore-scripts
 bun run typecheck     # tsc -b + frontend + desktop
-bun test              # 107 unit/integration tests (incl. security regressions)
+bun test              # unit/integration tests (incl. security regressions)
 bun run scan          # bun pm scan against security/advisories.json
 bun run sbom          # generate sbom.cdx.json (CycloneDX 1.6)
 bun run cowork        # REPL

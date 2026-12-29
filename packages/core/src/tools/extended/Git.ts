@@ -1,9 +1,15 @@
 import { spawn } from "bun";
+import { filterEnv } from "@cowork/security/env";
 import type { ToolDefinition } from "../../Tool.js";
 import { PermissionLevel } from "../../permissions/PermissionLevel.js";
 
 async function runGit(args: string[], cwd: string) {
-  const proc = spawn(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  const proc = spawn(["git", ...args], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: filterEnv(process.env),
+  });
   const out = await new Response(proc.stdout).text();
   const err = await new Response(proc.stderr).text();
   await proc.exited;

@@ -16,12 +16,14 @@ import {
   globalShortcut,
 } from "electron";
 import path from "path";
+import { existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 
 const DASHBOARD_PORT = 3720;
-const DASHBOARD_URL = `http://localhost:${DASHBOARD_PORT}`;
+const DASHBOARD_URL = `http://127.0.0.1:${DASHBOARD_PORT}`;
 
 /** Only https URLs (plus our own loopback dashboard) may leave the app. */
 function isAllowedExternalUrl(raw: string): boolean {
@@ -53,6 +55,12 @@ function isAllowedOpenPath(requested: string): boolean {
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let dashboardProcess: ChildProcess | null = null;
+let desktopDashboardToken = "";
+
+// The preload script fetches this synchronously before page scripts run.
+ipcMain.on("get-desktop-token", (event) => {
+  event.returnValue = desktopDashboardToken;
+});
 
 // ── App lifecycle ──────────────────────────────────────────────────────────────
 
@@ -80,12 +88,31 @@ app.on("quit", () => {
 
 async function startDashboardServer(): Promise<void> {
   return new Promise((resolve) => {
+    // The dashboard requires a token. Reuse an operator-provided one or
+    // generate one for this desktop launch and pass it to the preload script
+    // so the built-in dashboard can authenticate without manual setup.
+    const dashboardToken =
+      process.env.COWORK_DASHBOARD_AUTH_TOKEN || randomBytes(24).toString("hex");
+    desktopDashboardToken = dashboardToken;
+
+    let settled = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      resolve();
+    };
+    fallbackTimer = setTimeout(finish, 2000);
+
     // Start the Bun dashboard server as a child process
     dashboardProcess = spawn(
       "bun",
       [
         "run",
-        path.join(__dirname, "../../../apps/dashboard/src/server.ts"),
+        app.isPackaged
+          ? path.join(process.resourcesPath, "app", "apps", "dashboard", "src", "server.ts")
+          : path.join(__dirname, "../../dashboard/src/server.ts"),
         "--port",
         String(DASHBOARD_PORT),
         "--project",
@@ -93,19 +120,23 @@ async function startDashboardServer(): Promise<void> {
       ],
       {
         stdio: "pipe",
-        env: { ...process.env },
+        env: {
+          ...process.env,
+          COWORK_DASHBOARD_AUTH_TOKEN: dashboardToken,
+        },
       }
     );
 
     dashboardProcess.stderr?.on("data", (data) => {
       const msg = data.toString();
       if (msg.includes("Running at")) {
-        resolve();
+        finish();
       }
     });
-
-    // Resolve after 2s regardless
-    setTimeout(resolve, 2000);
+    dashboardProcess.on("error", (err) => {
+      process.stderr.write(`[desktop] failed to start dashboard: ${err.message}\n`);
+      finish();
+    });
   });
 }
 
@@ -123,7 +154,9 @@ function createWindow(): void {
       nodeIntegration: false,
       contextIsolation: true,
     },
-    icon: path.join(__dirname, "../assets/icon.png"),
+    icon: existsSync(path.join(__dirname, "../assets/icon.png"))
+      ? path.join(__dirname, "../assets/icon.png")
+      : undefined,
     show: false,
   });
 
@@ -147,7 +180,7 @@ function createWindow(): void {
         ...details.responseHeaders,
         "Content-Security-Policy": [
           "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-          "connect-src 'self' http://localhost:3720; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+          "connect-src 'self' http://127.0.0.1:3720; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
         ],
         "X-Content-Type-Options": ["nosniff"],
       },
@@ -163,6 +196,7 @@ function createWindow(): void {
 
 function createTray(): void {
   const iconPath = path.join(__dirname, "../assets/tray-icon.png");
+  if (!existsSync(iconPath)) return;
   const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
   tray = new Tray(icon);
 

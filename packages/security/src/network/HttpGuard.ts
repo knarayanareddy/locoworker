@@ -37,11 +37,17 @@ export type HttpGuardInfo = {
   token: string;
 };
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "localhost."]);
-
 export function isLoopbackHost(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  return LOOPBACK_HOSTS.has(host) || host.startsWith("127.");
+  if (host === "localhost" || host === "localhost." || host === "::1") return true;
+  // Strict dotted-quad IPv4 in 127.0.0.0/8. Do not accept prefixes such as
+  // `127.evil.example`, shorthand (`127.1`) or hexadecimal forms.
+  const match = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!match) return false;
+  return match.slice(1).every((octet) => {
+    const value = Number(octet);
+    return Number.isInteger(value) && value >= 0 && value <= 255;
+  });
 }
 
 /** Constant-time string comparison (length is intentionally leaked, value is not). */
@@ -72,8 +78,18 @@ export class HttpGuard {
   readonly token: string;
   readonly allowEphemeralToken: boolean;
   private readonly acceptedTokens: string[];
-  /** Failed-auth cooldowns, keyed by a hash of the presented credential. */
+  /**
+   * Failed-auth cooldowns, keyed by a hash of the presented credential. The
+   * map is hard-capped and prunes expired/oldest entries on every write.
+   */
   private readonly failures = new Map<string, { count: number; until: number }>();
+  private readonly maxFailureEntries = 512;
+  /** Sliding-window budget that closes the rotate-the-token bypass without a permanent lockout. */
+  private readonly globalFailureThreshold = 10;
+  private readonly globalFailureWindowMs = 30_000;
+  private readonly globalCooldownMs = 5_000;
+  private globalFailureTimes: number[] = [];
+  private globalBlockedUntil = 0;
 
   constructor(options: HttpGuardOptions) {
     const env = options.env ?? process.env;
@@ -154,6 +170,27 @@ export class HttpGuard {
     return createHash("sha256").update(label).digest("hex").slice(0, 24);
   }
 
+  private pruneFailures(now: number): void {
+    for (const [key, value] of this.failures) {
+      if (value.until <= now) this.failures.delete(key);
+    }
+    while (this.failures.size >= this.maxFailureEntries) {
+      const oldest = this.failures.keys().next();
+      if (oldest.done) break;
+      this.failures.delete(oldest.value);
+    }
+  }
+
+  private recordFailure(key: string, now: number, threshold?: number): void {
+    const previous = this.failures.get(key);
+    const count = (previous?.count ?? 0) + 1;
+    const delay = Math.min(60_000, 250 * 2 ** Math.min(count, 8));
+    if (threshold !== undefined && count < threshold) return;
+    this.failures.delete(key);
+    this.failures.set(key, { count, until: now + delay });
+    this.pruneFailures(now);
+  }
+
   /** Reject Host headers that do not match the interface we bound to. */
   private acceptableHost(hostHeader: string): boolean {
     const bare = hostHeader.replace(/:\d+$/, "").replace(/^\[|\]$/g, "").toLowerCase();
@@ -166,6 +203,14 @@ export class HttpGuard {
     const candidate = this.extractToken(req);
     const key = this.failureKey(req, candidate);
     const now = Date.now();
+    if (this.globalBlockedUntil > now) {
+      const seconds = Math.max(1, Math.ceil((this.globalBlockedUntil - now) / 1000));
+      return jsonResponse(
+        { error: "Too many failed authentication attempts" },
+        429,
+        { "Retry-After": String(seconds) },
+      );
+    }
     const failure = this.failures.get(key);
     if (failure && failure.until > now) {
       const seconds = Math.max(1, Math.ceil((failure.until - now) / 1000));
@@ -179,16 +224,22 @@ export class HttpGuard {
     const matched = candidate !== null &&
       this.acceptedTokens.some((token) => constantTimeEquals(candidate, token));
     if (!matched) {
-      // Exponential cooldown: brute-forcing a token becomes ~2^n slower.
-      const count = (failure?.count ?? 0) + 1;
-      const delay = Math.min(60_000, 250 * 2 ** Math.min(count, 8));
-      this.failures.set(key, { count, until: now + delay });
-      if (this.failures.size > 512) {
-        for (const [k, v] of this.failures) if (v.until < now) this.failures.delete(k);
+      // Exponential cooldown per credential: brute-forcing one token becomes
+      // ~2^n slower. The sliding global budget stops rotating the credential;
+      // it decays after a short cooldown so an attacker cannot lock users out indefinitely.
+      this.recordFailure(key, now);
+      this.globalFailureTimes = this.globalFailureTimes.filter(
+        (at) => now - at < this.globalFailureWindowMs,
+      );
+      this.globalFailureTimes.push(now);
+      if (this.globalFailureTimes.length >= this.globalFailureThreshold) {
+        this.globalBlockedUntil = now + this.globalCooldownMs;
+        this.globalFailureTimes = [];
       }
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
     this.failures.delete(key);
+    this.globalFailureTimes = [];
 
     if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
       const hostHeader = req.headers.get("host");

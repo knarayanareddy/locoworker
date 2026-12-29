@@ -7,6 +7,7 @@ import { TTSClient } from "./TTSClient";
 import type { VoiceConfig } from "./types";
 import { queryLoop, resolveSettings, resolveProvider, QueryEngine, type Message } from "@cowork/core";
 import { DEFAULT_TOOLS } from "@cowork/core";
+import { filterEnv } from "@cowork/security/env";
 import { mkdir } from "node:fs/promises";
 import path from "path";
 import { tmpdir } from "node:os";
@@ -120,7 +121,11 @@ export class VoiceSession {
     await Bun.write(tmpFile, data);
 
     const player = process.platform === "darwin" ? "afplay" : "aplay";
-    const proc = Bun.spawn([player, tmpFile], { stdout: "ignore", stderr: "ignore" });
+    const proc = Bun.spawn([player, tmpFile], {
+      stdout: "ignore",
+      stderr: "ignore",
+      env: filterEnv(process.env),
+    });
     await proc.exited;
   }
 }

@@ -66,6 +66,8 @@ export class TOTPAuth {
   private readonly period: number;
   private readonly digits: number;
   private readonly window: number;
+  /** Highest time step accepted by this instance; blocks one-time-code replay. */
+  private lastAcceptedStep: number | null = null;
 
   constructor(secret?: string, options: TOTPOptions = {}) {
     if (!secret || secret.trim().length === 0) {
@@ -107,15 +109,21 @@ export class TOTPAuth {
   verify(token: string, at: number = Date.now()): boolean {
     if (!/^\d+$/.test(token) || token.length !== this.digits) return false;
     const step = Math.floor(at / (this.period * 1000));
-    let matched = false;
+    let matchedStep: number | null = null;
     for (let delta = -this.window; delta <= this.window; delta++) {
-      const candidate = this.codeAt(step + delta);
+      const candidateStep = step + delta;
+      const candidate = this.codeAt(candidateStep);
       // Constant-time across all candidate steps; do not early-return.
       const a = Buffer.from(token, "utf8");
       const b = Buffer.from(candidate, "utf8");
-      if (a.length === b.length && timingSafeEqual(a, b)) matched = true;
+      if (a.length === b.length && timingSafeEqual(a, b)) {
+        matchedStep = matchedStep === null ? candidateStep : Math.max(matchedStep, candidateStep);
+      }
     }
-    return matched;
+    if (matchedStep === null) return false;
+    if (this.lastAcceptedStep !== null && matchedStep <= this.lastAcceptedStep) return false;
+    this.lastAcceptedStep = matchedStep;
+    return true;
   }
 
   /** otpauth:// URI for enrolment in an authenticator app. */

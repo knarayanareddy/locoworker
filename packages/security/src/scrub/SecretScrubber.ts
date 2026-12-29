@@ -45,24 +45,47 @@ export function scrubSecrets(input: string): string {
   return result;
 }
 
+const MAX_METADATA_DEPTH = 16;
+const MAX_METADATA_NODES = 1_000;
+const MAX_METADATA_KEYS = 200;
+
+interface MetadataBudget {
+  nodes: number;
+  seen: WeakSet<object>;
+}
+
+function safeMetadataValue(obj: unknown, budget: MetadataBudget, depth: number): unknown {
+  if (typeof obj === "string") return scrubSecrets(obj);
+  if (obj === null || typeof obj !== "object") return obj;
+  if (depth > MAX_METADATA_DEPTH) return "[MAX_DEPTH]";
+  if (budget.nodes >= MAX_METADATA_NODES) return "[TRUNCATED]";
+  budget.nodes += 1;
+
+  if (budget.seen.has(obj)) return "[CIRCULAR]";
+  budget.seen.add(obj);
+  try {
+    if (Array.isArray(obj)) {
+      return obj.slice(0, MAX_METADATA_KEYS).map((item) => safeMetadataValue(item, budget, depth + 1));
+    }
+    const safe: Record<string, unknown> = {};
+    const entries = Object.entries(obj as Record<string, unknown>);
+    for (const [k, v] of entries.slice(0, MAX_METADATA_KEYS)) {
+      const sensitive = /^(?:password|passwd|secret|token|api[_-]?key|authorization|credential)/i.test(k);
+      const key = sensitive ? `[${k.toUpperCase()}_REDACTED]` : k;
+      safe[key] = sensitive ? "[REDACTED]" : safeMetadataValue(v, budget, depth + 1);
+    }
+    if (entries.length > MAX_METADATA_KEYS) safe.__truncated__ = "[TRUNCATED]";
+    return safe;
+  } finally {
+    budget.seen.delete(obj);
+  }
+}
+
 /**
  * Build a "safe" metadata object for logging by scrubbing all string values,
  * including values inside arrays and keys that themselves look sensitive.
+ * Cyclic, deeply nested and oversized structures are bounded.
  */
 export function safeMetadata(obj: unknown): unknown {
-  if (typeof obj === "string") return scrubSecrets(obj);
-  if (Array.isArray(obj)) return obj.map((item) => safeMetadata(item));
-  if (obj && typeof obj === "object") {
-    const safe: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-      const key = /^(?:password|passwd|secret|token|api[_-]?key|authorization|credential)/i.test(k)
-        ? `[${k.toUpperCase()}_REDACTED]`
-        : k;
-      safe[key] = /^(?:password|passwd|secret|token|api[_-]?key|authorization|credential)/i.test(k)
-        ? "[REDACTED]"
-        : safeMetadata(v);
-    }
-    return safe;
-  }
-  return obj;
+  return safeMetadataValue(obj, { nodes: 0, seen: new WeakSet<object>() }, 0);
 }

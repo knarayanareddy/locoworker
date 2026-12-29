@@ -6,16 +6,25 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2.2.0
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           # bun.lock is the text lockfile (Bun >= 1.2); 1.1.x only reads bun.lockb.
           bun-version: "1.4.4"
@@ -35,7 +44,7 @@ jobs:
         run: bun run sbom
 
       - name: Upload SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-cyclonedx
           path: sbom.cdx.json
@@ -47,6 +56,9 @@ jobs:
       - name: Tests
         # Includes the reviewed tool-manifest guard and the P0 regressions.
         run: bun test
+
+      - name: Dashboard frontend build
+        run: bun run --cwd apps/dashboard-frontend build
 
       - name: Graphify builder smoke test
         run: bun run build:graph

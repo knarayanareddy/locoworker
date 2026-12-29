@@ -257,11 +257,27 @@ describe("R-13: spawn call sites do not inherit raw process.env", () => {
       const source = await readFile(file, "utf8");
       const rel = file.slice(root.length + 1).replaceAll("\\", "/");
       if (trustedFirstParty.has(rel)) continue;
-      const matches = source.matchAll(/(?:Bun\.)?spawn\s*\(/g);
+      // Ignore block and line comments so prose like "spawn() inherited env" is not a call site.
+      const code = source
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+      const matches = code.matchAll(/(?:Bun\.)?spawn\s*\(/g);
       for (const match of matches) {
-        const block = source.slice(match.index!, match.index! + 500);
+        const block = code.slice(match.index!, match.index! + 600);
         if (/env\s*:\s*(?:\{\s*)?\.\.\.process\.env|env\s*:\s*process\.env/u.test(block)) {
-          offenders.push(`${rel}: ${block.slice(block.indexOf("env"), block.indexOf("env") + 40)}`);
+          offenders.push(`${rel}: raw process.env passed to spawn`);
+          continue;
+        }
+        // Every non-first-party spawn must pass an explicit filtered env:
+        // inline filterEnv(...), a built safe env, or a local `env` variable
+        // that was itself created with filterEnv(...).
+        const hasExplicitEnv =
+          /\benv\s*:\s*filterEnv\s*\(/u.test(block) ||
+          /\benv\s*:\s*(?:built|this)\.env\b/u.test(block) ||
+          /\benv\s*:\s*safeEnv\b/u.test(block) ||
+          (/(?<![\w.$])env\s*,/u.test(block) && /const\s+env\s*=\s*filterEnv\s*\(/u.test(source));
+        if (!hasExplicitEnv) {
+          offenders.push(`${rel}: spawn without explicit filtered env`);
         }
       }
     }
