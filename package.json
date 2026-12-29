@@ -26,7 +26,7 @@
   },
   "devDependencies": {
     "typescript": "^5.9.3",
-    "@types/node": "^22.5.0",
+    "@types/node": "^26.6.12",
     "@types/bun": "^1.1.0",
     "@cowork/core": "workspace:*",
     "@cowork/graphify": "workspace:*",
