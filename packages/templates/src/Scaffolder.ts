@@ -161,13 +161,13 @@ export class Scaffolder {
     command: string,
     args: string[],
     cwd: string,
-    env: Record<string, string>,
+    safeEnv: Record<string, string>,
     timeoutMs: number,
   ): Promise<{ ok: boolean; reason?: string }> {
     return new Promise((settle) => {
       const child = spawn(command, args, {
         cwd,
-        env,
+        env: safeEnv,
         shell: false,
         stdio: ["ignore", "pipe", "pipe"],
         timeout: timeoutMs,

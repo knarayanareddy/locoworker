@@ -25,7 +25,7 @@ MCP and messaging gateways, multi-agent orchestration, and a local dashboard.
 | Dashboard (React/Vite UI) | ⚠️ experimental | `apps/dashboard-frontend`; some panels still use fixture data; proxies `/api` to the local dashboard |
 | Orchestrator, council, research, simulation | ✅ working | Nested agents inherit the caller's permission policy |
 | Eval harness | ✅ working | `bun run eval` uses built-in suites; `bun run eval:custom` needs `.cowork/evals/*.eval.json` |
-| Tests & CI | ✅ working | `bun test` (107 tests, incl. security regressions + reviewed tool manifest) and `.github/workflows/ci.yml` |
+| Tests & CI | ✅ working | `bun test` (unit/integration tests, incl. security regressions + reviewed tool manifest) and `.github/workflows/ci.yml` (typecheck, tests, frontend build, graph + CLI smoke) |
 | Container isolation | ⚠️ opt-in | `COWORK_SANDBOX_MODE=docker|podman` requires a local container runtime; default is unsandboxed |
 | Network sandbox | ✅ working | `HttpFetch` blocks private/special-use IPs, rejects URL credentials and pins validated DNS answers; the public-host allowlist is **on by default** (opt out with `COWORK_SANDBOX_ENABLED=false`) |
 | Electron desktop / plugins / voice / marketplace | ⚠️ experimental or stubs | `packages/plugins` is a typed stub; voice needs external API keys |
@@ -61,6 +61,7 @@ bun run build:graph        # regenerate the knowledge graph + report
 bun run dashboard          # local dashboard at http://127.0.0.1:3720
 bun run hermes:stdio       # Hermes MCP server over stdio
 bun run eval               # built-in eval suites (requires a configured provider)
+bun run --cwd apps/dashboard-frontend build  # experimental React/Vite dashboard
 bun run kairos             # standalone Kairos daemon
 ```
 
@@ -140,7 +141,7 @@ packages/
   eval/ cache/ memory-v2/ voice/ templates/ marketplace/ projects/
   react-agent/ plugins/   experimental / stubs
 scripts/build-graph.ts    graph build entry point
-.github/workflows/ci.yml  install → security scan → SBOM → typecheck → tests → graph → CLI smoke
+.github/workflows/ci.yml  install → security scan → SBOM → typecheck → tests → frontend build → graph → CLI smoke
 ```
 
 ## License

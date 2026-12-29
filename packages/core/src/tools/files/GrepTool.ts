@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { filterEnv } from "@cowork/security/env";
 import { guardPath } from "./pathGuard.js";
 import { type ToolDefinition, type ExecutionContext, type ToolResult, ok, err } from "../../Tool.js";
 import { PermissionLevel } from "../../permissions/PermissionLevel.js";
@@ -42,7 +43,10 @@ export const GrepTool: ToolDefinition<GrepInput> = {
     args.push("--", input.pattern, root);
 
     return await new Promise<ToolResult>((resolveP) => {
-      const child = spawn("rg", args, { cwd: ctx.workingDirectory });
+      const child = spawn("rg", args, {
+        cwd: ctx.workingDirectory,
+        env: filterEnv(process.env),
+      });
       let out = "";
       let bytes = 0;
       let truncated = false;

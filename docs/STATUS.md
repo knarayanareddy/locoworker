@@ -21,7 +21,7 @@ that the corresponding code has shipped — the implementing phase is named.
 | D3 | `--yes` | Keep the flag but **scope it**: never auto-approve `DANGEROUS`/approval-flagged Bash-class tools, require `COWORK_ALLOW_AUTO_APPROVE=1`, loud stderr warning. | Phase C |
 | D4 | Bash sandbox default | Keep `none` for interactive local use, but **deny unsandboxed Bash for non-interactive/gateway/desktop** unless `COWORK_ALLOW_UNSANDBOXED_BASH=1`; ship a digest-pinned container image. | Phase C |
 | D5 | Release strategy | **One branch (`arena/d76b55f1-locoworker`), phased commits, one PR**; no other branch may be created, switched to or pushed. | all phases |
-| D6 | Live-provider eval | **Not a release gate.** CI runs an offline mock-engine eval; real-provider eval stays a manual/scheduled workflow with secrets and is labelled unverified. | Phase E |
+| D6 | Live-provider eval | **Not a release gate.** An offline mock-engine eval is planned but is **not yet implemented or run in CI** (Phase E); real-provider eval stays a manual/scheduled workflow with secrets and is labelled unverified. | Phase E |
 
 ---
 
@@ -34,7 +34,7 @@ that the corresponding code has shipped — the implementing phase is named.
 | G3 — CI verifies what it ships | ⬜ | still a single `verify` job; Phase E |
 | G4 — Electron 45 launched/packaged | ⬜ | Phase E (packaging defects already identified) |
 | G5 — scheduled OSV scan of SBOM | ⬜ | Phase F |
-| G6 — actions pinned to SHAs | ⬜ | Phase E/F (SHAs resolved in plan §7/E1) |
+| G6 — actions pinned to SHAs | ✅ | Pinned in `.github/workflows/ci.yml` (`checkout`, `setup-bun`, `upload-artifact`) with read-only permissions and PR concurrency. |
 | G7 — reproducible, reversible release | ⬜ | Phase G |
 | G8 — docs match code | 🟨 | Phase A drift fixes done; `docs/STATUS.md` created; full pass is Phase H |
 | G9 — accepted-risk register signed off | 🟨 | register in plan §13, owner column still open |

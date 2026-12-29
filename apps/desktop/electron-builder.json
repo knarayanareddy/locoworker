@@ -5,21 +5,17 @@
     "output": "dist-electron"
   },
   "files": [
-    "src/**/*",
-    "assets/**/*"
+    "dist/**/*"
   ],
   "mac": {
     "category": "public.app-category.developer-tools",
-    "icon": "assets/icon.icns",
     "target": ["dmg", "zip"]
   },
   "win": {
-    "target": ["nsis", "portable"],
-    "icon": "assets/icon.ico"
+    "target": ["nsis", "portable"]
   },
   "linux": {
     "target": ["AppImage", "deb"],
-    "icon": "assets/icon.png",
     "category": "Development"
   }
 }

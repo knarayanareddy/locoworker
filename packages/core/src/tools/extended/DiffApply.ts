@@ -1,5 +1,6 @@
 import type { ToolDefinition } from "../../Tool.js";
 import { PermissionLevel } from "../../permissions/PermissionLevel.js";
+import { filterEnv } from "@cowork/security/env";
 import path from "path";
 import { guardPath } from "../files/pathGuard.js";
 
@@ -26,7 +27,10 @@ export const DiffApply: ToolDefinition = {
       // Very simple diff applier (placeholder logic, actual diff apply is complex)
       // For Phase 3 we'll assume a simple line-by-line or just use 'patch' command if available.
       const { spawn } = await import("bun");
-      const proc = spawn(["patch", absPath], { stdin: "pipe" });
+      const proc = spawn(["patch", absPath], {
+        stdin: "pipe",
+        env: filterEnv(process.env),
+      });
       if (proc.stdin && typeof proc.stdin !== "number") {
         proc.stdin.write(input.diff);
         proc.stdin.end();

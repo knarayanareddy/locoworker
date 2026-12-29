@@ -30,11 +30,12 @@ that release).
    be updated whenever a tool is added, removed or reclassified.
 3. `bun run scan` — dependency advisory scan (also runs during install).
 4. `bun run sbom` — regenerate the CycloneDX SBOM for review.
-3. `bun run build:graph` — verifies the Graphify builder end-to-end.
-4. `bun run cowork --help` — CLI entry point still boots.
-5. Keep `graphify-out/`, `dist/`, `node_modules/`, `.cowork/` and generated
+5. `bun run build:graph` — verifies the Graphify builder end-to-end.
+6. `bun run --cwd apps/dashboard-frontend build` — verifies the experimental frontend still builds.
+7. `bun run cowork --help` — CLI entry point still boots.
+8. Keep `graphify-out/`, `dist/`, `node_modules/`, `.cowork/` and generated
    `GRAPH_REPORT.md` out of the diff; they are gitignored.
-6. Security-sensitive changes must add a regression test (see
+9. Security-sensitive changes must add a regression test (see
    `packages/core/test/redteam-regressions.test.ts`,
    `packages/security/test/hardening.test.ts`,
    `packages/openclaw/test/gateway.test.ts`) and update

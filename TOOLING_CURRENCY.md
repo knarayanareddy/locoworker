@@ -9,7 +9,7 @@
 - `https://api.github.com/advisories?ecosystem=npm&affects=<pkg>` — GitHub Advisory DB, version ranges matched with `semver`
 - local: `bun install --frozen-lockfile --ignore-scripts`, `bun run typecheck`, `bun test`, `bun pm scan`
 
-All version numbers below are **as published on 2026-11-03**; no data came from training memory. The tables in §§3–5 are the **pre-upgrade snapshot** — see §0 for what was subsequently changed.
+All version numbers below are **as published on 2026-11-03**; no data came from training memory. The tables in §§2–5 are the **pre-upgrade snapshot** — see §0 for what was subsequently changed.
 
 ---
 
@@ -26,7 +26,8 @@ the "before" state stays auditable.
 | **SBOM** | ✅ Done. `bun run sbom` parses `bun.lock` and emits a CycloneDX 1.6 SBOM (513 components); CI uploads it as an artifact. Generated file is gitignored. |
 | **Remove dead dependencies** | ✅ Done. All six `@opentelemetry/*` packages, `react-syntax-highlighter` and its types were removed (0 references in `bun.lock`). |
 | **Align version specs** | ✅ Done. All 21 `"latest"` specs replaced with `^1.3.13`; all `typescript` ranges aligned to `^5.9.3`; root `typescript` lock range drift fixed; `packageManager: "bun@1.4.4"` added; `engines.bun` raised to `>=1.4.4`; docs updated. |
-| **CI action pins** | ✅ Done. `actions/checkout@v7.0.1`, `oven-sh/setup-bun@v2.2.0` (exact releases; SHA pinning is a follow-up). |
+| **CI action pins** | ✅ Done. Pinned by full commit SHA: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1), `oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6` (v2.2.0), `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2). |
+| **Dependabot** | ✅ Done. `.github/dependabot.yml` checks GitHub Actions and the Bun workspace (`bun.lock`) weekly. |
 | **TypeScript 5.9 → 7.0** | ⏸ Deferred. Two majors behind; needs a dedicated migration PR across 26 composite projects. |
 | **Vite 8 / plugin-react 6 / Tailwind 4.3** | ⏸ Deferred. Must move together; verify `vite-plugin-singlefile` compatibility. |
 | **Provider SDK majors (`@anthropic-ai/sdk` 1.x, `openai` 7.x)** | ⏸ Deferred. Requires a review of `packages/core/src/providers/*` — the largest code change after Electron. |
@@ -46,7 +47,7 @@ The foundation is **modern**: Bun 1.4.4 (current latest), TypeScript ESM with `m
 - Provider SDKs are 1–3 majors behind (`@anthropic-ai/sdk` 0.30.1 → 1.4.0; `openai` 4.104.0 → 7.47.0).
 - TypeScript is 2 majors behind (5.9.3 → 7.0.2) and **manifest ranges are inconsistent** across the workspaces.
 - **Six OpenTelemetry packages plus `react-syntax-highlighter` are dead dependencies** — declared, installed, and never imported.
-- **No dependency audit, SBOM, lint/format, SAST or Dependabot/Renovate configuration exists**; `bun pm scan` (available in Bun 1.4.4) fails because no `[install.security] scanner` is configured in a `bunfig.toml`.
+- **At audit time no dependency audit, SBOM, lint/format, SAST or Dependabot/Renovate configuration existed**; `bun pm scan` (available in Bun 1.4.4) failed because no `[install.security] scanner` was configured in `bunfig.toml`. See §0: scanner, SBOM, Dependabot and SHA-pinned actions are now present; lint/format/SAST remain deferred.
 
 So: architecture = current; dependency hygiene = **materially stale**, with one high-risk EOL runtime.
 
@@ -146,7 +147,7 @@ Recent Electron examples affecting 31.7.7: `GHSA-jr5w-w6x2-84p9` (2026-10-23, hi
 - **`react-syntax-highlighter` 16.1.1 and `@types/react-syntax-highlighter` 15.5.13 are unused.** No import in `apps/dashboard-frontend`.
 - **21 of 27 manifests use `"latest"` as a version spec** for `@types/bun` or `bun-types` (2 app manifests + 19 package manifests; the root manifest uses `^1.1.0`). The lockfile pins 1.3.13 today, so `--frozen-lockfile` is safe — but a plain `bun install` or lockfile regeneration silently changes typings, and `latest` is a supply-chain smell. Replace with explicit ranges.
 - **TypeScript range drift:** root `package.json` says `^5.9.3`, `bun.lock`'s root workspace record says `^5.5.4`, 22 workspaces say `^5.4.0`, one says `5.9.3`. All resolve to 5.9.3 so CI passes, but the manifests disagree.
-- No `zod`/`ajv`-class runtime validator is declared — the hand-rolled `validateToolInput.ts` is shallow (see `RED_TEAM_REVIEW.md` R-10). Adopting one dependency would fix a live security gap.
+- At audit time no `zod`/`ajv`-class runtime validator was declared. Phase A added `ajv` to `@cowork/security` and uses it for tool/schema/audit validation (see §0); `RED_TEAM_REVIEW.md` R-10 should be re-checked against the current validator.
 
 ---
 
@@ -171,9 +172,9 @@ Recent Electron examples affecting 31.7.7: `GHSA-jr5w-w6x2-84p9` (2026-10-23, hi
 
 Three tooling decisions have direct security consequences:
 
-1. **No `ajv`/`zod`** → hand-rolled, non-recursive `validateToolInput` → R-10 (nested/enum/union/oversized inputs accepted).
-2. **`--ignore-scripts` + no audit scanner + unpinned actions/image** → no integrity signal on the supply chain → R-13 and F-17.
-3. **EOL Electron 31** → 12 high-severity advisories in an app that already exposes `openExternal`/`openPath` IPC without a scheme allowlist → R-12.
+1. **At audit time no `ajv`/`zod`** → hand-rolled, non-recursive `validateToolInput` → R-10 (nested/enum/union/oversized inputs accepted). `ajv` is now used by `@cowork/security`; re-verify R-10 against the current validator.
+2. **`--ignore-scripts` + no audit scanner + unpinned actions/image** → no integrity signal on the supply chain → R-13 and F-17. Scanner, SBOM and SHA-pinned actions are now in place; live OSV scanning and image digest pinning remain follow-ups.
+3. **EOL Electron 31 at audit time** → 12 high-severity advisories; Electron is now 45.2.1 (see §0). The `openExternal`/`openPath` IPC scheme-allowlist concern (R-12) still needs review.
 
 ---
 

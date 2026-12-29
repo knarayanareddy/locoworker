@@ -1,5 +1,6 @@
 import type { VoiceConfig, SynthesisResult } from "./types";
 import { guardedFetch } from "@cowork/security/network";
+import { filterEnv } from "@cowork/security/env";
 
 export class TTSClient {
   private config: VoiceConfig;
@@ -85,7 +86,7 @@ export class TTSClient {
   private async synthesizeEspeak(text: string): Promise<SynthesisResult> {
     const proc = Bun.spawn(
       ["espeak", "-v", this.config.ttsVoice ?? "en", "--stdout", text.slice(0, 2000)],
-      { stdout: "pipe", stderr: "pipe" }
+      { stdout: "pipe", stderr: "pipe", env: filterEnv(process.env) }
     );
     const audioData = new Uint8Array(await new Response(proc.stdout).arrayBuffer());
     return { audioData, format: "wav" };

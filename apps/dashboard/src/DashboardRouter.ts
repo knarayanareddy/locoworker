@@ -22,7 +22,7 @@ import {
 } from "@cowork/security/utils";
 import { WikiStore } from "@cowork/wiki";
 import { defaultKairosTasks } from "@cowork/kairos";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { readFile, readdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 
@@ -279,7 +279,11 @@ export class DashboardRouter {
         return json({ error: `Action not allowed: ${action}` }, 403);
       }
       if (action === "build-graph") {
-        const proc = spawn(process.execPath, ["run", "build:graph"], {
+        // Run locoworker's own graph builder script, not a script in the
+        // user's project (which usually has no build:graph script).
+        const repoRoot = resolve(import.meta.dir, "../../..");
+        const scriptPath = join(repoRoot, "scripts", "build-graph.ts");
+        const proc = spawn(process.execPath, [scriptPath], {
           cwd: projectRoot,
           env: filterEnv(process.env),
           detached: true,
@@ -331,12 +335,12 @@ pre{white-space:pre-wrap;word-break:break-word;color:var(--muted);font-size:12px
 <main><div class="card" id="view">Loading…</div></main>
 <script>
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let token = localStorage.getItem('cowork_dashboard_token') || '';
+let token = sessionStorage.getItem('cowork_dashboard_token') || '';
 async function api(path, options = {}) {
   if (!token) token = prompt('Dashboard bearer token (printed by the server at startup):') || '';
-  localStorage.setItem('cowork_dashboard_token', token);
+  sessionStorage.setItem('cowork_dashboard_token', token);
   const res = await fetch(path, { ...options, headers: { ...(options.headers || {}), Authorization: 'Bearer ' + token } });
-  if (res.status === 401) { token = ''; localStorage.removeItem('cowork_dashboard_token'); throw new Error('Unauthorized — reload and enter the token again'); }
+  if (res.status === 401) { token = ''; sessionStorage.removeItem('cowork_dashboard_token'); throw new Error('Unauthorized — reload and enter the token again'); }
   if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + (await res.text()));
   return res.json();
 }

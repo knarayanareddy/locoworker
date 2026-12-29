@@ -121,10 +121,9 @@ SLASH COMMANDS (REPL)
   /session list            List recent sessions
   /session show <id>       Show session details
   /session delete <id>     Delete a session
-  /skill list              List available skills
-  /skill <name> [input]    Invoke a skill
+  /skills                  List available skills
 
 SKILLS
-  Skills are .md files in ~/.cowork/skills/ or <project>/.cowork/skills/
-  with optional frontmatter (name, description, tags). Use {{INPUT}} for input.
+  Skills are JSON files in <project>/.cowork/skills/ (name, description, kind,
+  and prompt or command fields).
 `;
